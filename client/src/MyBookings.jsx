@@ -1,0 +1,48 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight, MapPin } from "lucide-react";
+import { api } from "./api.js";
+import { useAuth } from "./auth.jsx";
+import { useLang } from "./i18n.jsx";
+import { ErrorState, LoadingState, PageHeading, ServiceIcon } from "./components.jsx";
+
+export default function MyBookings() {
+  const { token, user } = useAuth();
+  const { t, pick } = useLang();
+  const [list, setList] = useState(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setList(null);
+    setError(false);
+    api("/bookings/mine", { token }).then((items) => {
+      if (active) setList(items);
+    }).catch(() => {
+      if (active) setError(true);
+    });
+    return () => { active = false; };
+  }, [token, attempt]);
+
+  return (
+    <main className="content-wrap page-wrap">
+      <div className="booking-heading"><PageHeading eyebrow={t("nav.bookings")} title={t("my.title")} description={t("my.signedIn", { name: user.name })} /></div>
+      {list === null && !error && <LoadingState />}
+      {error && <ErrorState message={t("my.loadingError")} onRetry={() => setAttempt((value) => value + 1)} />}
+      {list?.length === 0 && <section className="empty-bookings"><h2>{t("my.empty")}</h2><p>{t("my.first")}</p><Link className="button button-primary" to="/services">{t("home.cta")} <ArrowRight size={16} /></Link></section>}
+      {!!list?.length && <div className="booking-grid">
+        {list.map((booking) => (
+          <article key={booking.id} className="booking-card">
+            <div className="booking-card-head"><ServiceIcon name={booking.service} /><div><h3>{pick({ name: booking.service, name_am: booking.service_am }, "name")}</h3><span className="booking-card-date">{t("my.dateLabel")}: {booking.date}</span></div></div>
+            <p className="booking-address"><MapPin size={15} /> {booking.address}</p>
+            <div className="booking-card-bottom">
+              <span className="booking-amount">${booking.amount}</span>
+              <span className={`status-pill ${booking.payment_status === "paid" ? "paid" : ""}`}>{booking.payment_status === "paid" ? t("my.paid") : t("my.cash")}{booking.card_last4 ? ` ····${booking.card_last4}` : ""}</span>
+            </div>
+          </article>
+        ))}
+      </div>}
+    </main>
+  );
+}
