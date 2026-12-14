@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       host: "0.0.0.0",
+      allowedHosts: ["5173-i8ixyq9ovwfzny7cuz84t-5b5b27c2.us5.manus.computer"],
       proxy: { "/api": env.VITE_PROXY_TARGET || "http://localhost:4000" },
     },
   };
