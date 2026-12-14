@@ -63,7 +63,7 @@ export default function Book() {
       <div className="booking-layout">
         <section className="booking-main">
           <PageHeading eyebrow={t("services.eyebrow")} title={t("book.title", { service: pick(service, "name") })} description={pick(service, "description")} />
-          <div className="booking-price"><span>{t("book.price")}</span><strong>${service.price_from}</strong></div>
+          <div className="booking-price"><span>{t("book.price")}</span><strong>ETB {service.price_from}</strong></div>
           <form onSubmit={submit}>
             <div className="booking-fields">
               <Field label={t("book.address")}><input name="address" autoComplete="street-address" maxLength={300} value={form.address} onChange={change} required /></Field>
@@ -94,7 +94,7 @@ export default function Book() {
           <div className="booking-card-head"><ServiceIcon name={service.name} /><div><strong>{pick(service, "name")}</strong><div className="booking-card-date">{t("book.summaryService")}</div></div></div>
           <div className="summary-row"><span><CalendarDays size={15} /> {t("book.summaryDate")}</span><strong>{form.date || "—"}</strong></div>
           <div className="summary-row"><span><MapPin size={15} /> {t("book.address")}</span><strong>{form.address || "—"}</strong></div>
-          <div className="summary-total"><span>{t("book.price")}</span><strong>${service.price_from}</strong></div>
+          <div className="summary-total"><span>{t("book.price")}</span><strong>ETB {service.price_from}</strong></div>
           <div className="security-note"><LockKeyhole size={16} /><span>{t("book.security")}</span></div>
           <div className="demo-warning">{t("book.secureNote")}</div>
         </aside>
