@@ -23,7 +23,7 @@ In the Firebase console for `home-services-4f1cf`:
 1. Enable **Authentication → Sign-in method → Email/Password** and **Google**.
 2. Create a **Cloud Firestore** database.
 3. Enable **Storage**, then deploy both [`firestore.rules`](./firestore.rules) and [`storage.rules`](./storage.rules). Do not use open test-mode rules in production.
-4. Add the service catalog to a `services` collection. Each document should contain `id`, `name`, `description`, `price_from`, `icon`, `name_am`, and `description_am`. If the collection is empty or temporarily unavailable, the UI displays the built-in catalog fallback so the preview remains usable.
+4. Add the service catalog to a `services` collection. Each document should contain `id`, `name`, `description`, `price_from`, `icon`, `name_am`, and `description_am`. The public Services page reads only this collection; it no longer renders unmanaged static services.
 5. Add the preview and production domains under **Authentication → Settings → Authorized domains**.
 6. The bootstrap admins are `ethconati@gmail.com` and `natnaelparadox@gmail.com`. Each account should sign in once with Google so Firebase creates the account and profile. The rules recognize these exact authenticated emails as admins and the app persists their admin role in `users/{uid}`.
 7. Additional admins can be created from the dashboard’s **Invite another admin** form. The invited person can then sign in with Google or email/password using the invited email. Admin access is enforced by Firestore and Storage rules; hiding the dashboard link alone is not a security control.
@@ -35,7 +35,7 @@ The app writes the following collections:
 - `messages/{messageId}`: contact form submissions.
 - `services/{serviceId}`: public service catalog documents.
 
-The `/admin` workspace supports product creation/editing, price changes, English and Amharic content, emoji icons, product image uploads to Storage, catalog deletion, and a read-only contact-message inbox. Admin users see the dashboard link after their Firestore role is set.
+The `/admin` workspace supports product creation/editing, price changes, English and Amharic content, emoji icons, product image uploads to Storage, catalog deletion, a one-time **Migrate default catalog** batch migration, and a read-only contact-message inbox. Admin users see the dashboard link after their Firestore role is set. The migration only writes the starter catalog when the Firestore `services` collection is empty; it never overwrites an existing live catalog.
 
 To override the included Firebase configuration at build time, copy `client/.env.example` to `client/.env` and provide the `VITE_FIREBASE_*` values.
 

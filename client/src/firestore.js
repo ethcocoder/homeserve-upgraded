@@ -10,13 +10,14 @@ import {
   serverTimestamp,
   setDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { db, storage } from "./firebase.js";
 
 export const BOOTSTRAP_ADMIN_EMAILS = ["ethconati@gmail.com", "natnaelparadox@gmail.com"];
 
-const fallbackServices = [
+export const legacyCatalog = [
   [1, "Home Cleaning", "Deep and regular cleaning for every room.", 30, "🧹", "የቤት ጽዳት", "ለእያንዳንዱ ክፍል ጥልቅ እና መደበኛ ጽዳት።"],
   [2, "Plumbing", "Leaks, blocked drains, taps and pipe fitting.", 25, "🚰", "የውሃ ቧንቧ ሥራ", "የውሃ ልቅሶ፣ የተደፈነ ቱቦ፣ ቧንቧ እና የቱቦ ገጠማ።"],
   [3, "Electrical Services", "Wiring, sockets, lighting and fault repair.", 25, "💡", "የኤሌክትሪክ አገልግሎት", "የሽቦ ዝርጋታ፣ ሶኬት፣ መብራት እና የብልሽት ጥገና።"],
@@ -30,18 +31,22 @@ const fallbackServices = [
 ].map(([id, name, description, price_from, icon, name_am, description_am]) => ({ id, name, description, price_from, icon, name_am, description_am }));
 
 export async function getServices() {
-  try {
-    const snapshot = await getDocs(query(collection(db, "services"), limit(100)));
-    if (snapshot.empty) return fallbackServices;
-    return snapshot.docs.map((item) => ({ ...item.data(), id: Number(item.data().id || item.id) })).sort((a, b) => a.id - b.id);
-  } catch {
-    return fallbackServices;
-  }
+  const snapshot = await getDocs(query(collection(db, "services"), limit(100)));
+  return snapshot.docs.map((item) => ({ ...item.data(), id: Number(item.data().id || item.id) })).sort((a, b) => a.id - b.id);
 }
 
 export async function getAdminServices() {
   const snapshot = await getDocs(query(collection(db, "services"), limit(200)));
   return snapshot.docs.map((item) => ({ ...item.data(), id: Number(item.data().id || item.id), docId: item.id })).sort((a, b) => a.id - b.id);
+}
+
+export async function migrateLegacyCatalog() {
+  const current = await getAdminServices();
+  if (current.length) return { migrated: 0, skipped: true };
+  const batch = writeBatch(db);
+  legacyCatalog.forEach((service) => batch.set(doc(db, "services", String(service.id)), { ...service, imageUrl: "", createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await batch.commit();
+  return { migrated: legacyCatalog.length, skipped: false };
 }
 
 export function isBootstrapAdminEmail(email) {
