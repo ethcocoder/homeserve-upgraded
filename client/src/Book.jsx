@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { CalendarDays, LockKeyhole, MapPin, ShieldCheck } from "lucide-react";
-import { api } from "./api.js";
 import { useAuth } from "./auth.jsx";
+import { createBooking, firebaseError } from "./firestore.js";
 import { useLang } from "./i18n.jsx";
 import { ErrorState, Field, LoadingState, PageHeading, ServiceIcon } from "./components.jsx";
 import { useServices } from "./pages.jsx";
 
 export default function Book() {
   const { id } = useParams();
-  const { token } = useAuth();
+  const { user } = useAuth();
   const { t, pick } = useLang();
   const { services, loading: servicesLoading, error: servicesError, retry } = useServices();
   const service = services.find((item) => String(item.id) === id);
@@ -29,11 +29,11 @@ export default function Book() {
     setError("");
     try {
       const payment = method === "card" ? { method, ...card } : { method };
-      const result = await api("/bookings", { method: "POST", token, body: { ...form, service_id: service.id, payment } });
+      const result = await createBooking(user, service, form, payment);
       setDone(result);
       setCard({ card_number: "", expiry: "", cvc: "" });
     } catch (err) {
-      setError(err.message);
+      setError(firebaseError(err).message);
     } finally {
       setSubmitting(false);
     }

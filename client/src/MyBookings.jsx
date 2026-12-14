@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, MapPin } from "lucide-react";
-import { api } from "./api.js";
 import { useAuth } from "./auth.jsx";
+import { firebaseError, getMyBookings } from "./firestore.js";
 import { useLang } from "./i18n.jsx";
 import { ErrorState, LoadingState, PageHeading, ServiceIcon } from "./components.jsx";
 
 export default function MyBookings() {
-  const { token, user } = useAuth();
+  const { user } = useAuth();
   const { t, pick } = useLang();
   const [list, setList] = useState(null);
   const [error, setError] = useState(false);
@@ -17,13 +17,16 @@ export default function MyBookings() {
     let active = true;
     setList(null);
     setError(false);
-    api("/bookings/mine", { token }).then((items) => {
+    getMyBookings(user).then((items) => {
       if (active) setList(items);
-    }).catch(() => {
-      if (active) setError(true);
+    }).catch((reason) => {
+      if (active) {
+        console.error(firebaseError(reason));
+        setError(true);
+      }
     });
     return () => { active = false; };
-  }, [token, attempt]);
+  }, [user, attempt]);
 
   return (
     <main className="content-wrap page-wrap">

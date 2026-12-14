@@ -1,0 +1,110 @@
+import {
+  addDoc,
+  collection,
+  doc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from "firebase/firestore";
+import { db } from "./firebase.js";
+
+const fallbackServices = [
+  [1, "Home Cleaning", "Deep and regular cleaning for every room.", 30, "🧹", "የቤት ጽዳት", "ለእያንዳንዱ ክፍል ጥልቅ እና መደበኛ ጽዳት።"],
+  [2, "Plumbing", "Leaks, blocked drains, taps and pipe fitting.", 25, "🚰", "የውሃ ቧንቧ ሥራ", "የውሃ ልቅሶ፣ የተደፈነ ቱቦ፣ ቧንቧ እና የቱቦ ገጠማ።"],
+  [3, "Electrical Services", "Wiring, sockets, lighting and fault repair.", 25, "💡", "የኤሌክትሪክ አገልግሎት", "የሽቦ ዝርጋታ፣ ሶኬት፣ መብራት እና የብልሽት ጥገና።"],
+  [4, "AC Maintenance", "Servicing, gas refill and installation.", 35, "❄️", "የአየር ማቀዝቀዣ ጥገና", "ጥገና፣ ጋዝ መሙላት እና ገጠማ።"],
+  [5, "Carpentry", "Doors, shelves, furniture and repairs.", 30, "🪚", "አናጺነት", "በሮች፣ መደርደሪያዎች፣ የቤት ዕቃዎች እና ጥገና።"],
+  [6, "Painting", "Interior and exterior painting with a clean finish.", 50, "🎨", "ቀለም ቅብ", "የውስጥና የውጭ ቀለም ቅብ በንጹህ አጨራረስ።"],
+  [7, "Gardening", "Lawn care, planting and trimming.", 20, "🌿", "የአትክልት ክብካቤ", "የሣር እንክብካቤ፣ ተከላ እና ቁርጠራ።"],
+  [8, "Laundry", "Wash, dry and fold with pickup and delivery.", 10, "🧺", "የልብስ ማጠብ", "ማጠብ፣ ማድረቅ እና ማጠፍ፣ ከቤት ወስዶ ማድረስ ጋር።"],
+  [9, "Appliance Repair", "Washers, fridges, ovens and more.", 30, "🔧", "የቤት እቃ ጥገና", "የልብስ ማጠቢያ፣ ፍሪጅ፣ ምድጃ እና ሌሎችም።"],
+  [10, "Pest Control", "Safe treatment for insects and rodents.", 40, "🪲", "ተባይ መከላከል", "ለነፍሳትና ለአይጦች ደህንነቱ የተጠበቀ ሕክምና።"],
+].map(([id, name, description, price_from, icon, name_am, description_am]) => ({ id, name, description, price_from, icon, name_am, description_am }));
+
+export async function getServices() {
+  try {
+    const snapshot = await getDocs(query(collection(db, "services"), limit(100)));
+    if (snapshot.empty) return fallbackServices;
+    return snapshot.docs.map((item) => ({ ...item.data(), id: Number(item.data().id || item.id) })).sort((a, b) => a.id - b.id);
+  } catch {
+    return fallbackServices;
+  }
+}
+
+export async function saveUserProfile(user, name) {
+  await setDoc(doc(db, "users", user.uid), {
+    name,
+    email: user.email,
+    updatedAt: serverTimestamp(),
+  }, { merge: true });
+}
+
+function luhn(number) {
+  let sum = 0;
+  let double = false;
+  for (let index = number.length - 1; index >= 0; index -= 1) {
+    let digit = Number(number[index]);
+    if (double) { digit *= 2; if (digit > 9) digit -= 9; }
+    sum += digit;
+    double = !double;
+  }
+  return sum % 10 === 0;
+}
+
+export async function createBooking(user, service, form, payment) {
+  if (!form.address?.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(form.date) || !payment.method) throw new Error("Please complete the address, date and payment method.");
+  const paymentStatus = payment.method === "card" ? "paid" : "pay_on_arrival";
+  const paymentMethod = payment.method === "card" ? "card" : "cash";
+  const cardNumber = String(payment.card_number || "").replace(/\s/g, "");
+  if (paymentMethod === "card" && (!/^\d{13,19}$/.test(cardNumber) || !luhn(cardNumber) || !/^\d{2}\/\d{2}$/.test(payment.expiry || "") || !/^\d{3,4}$/.test(payment.cvc || ""))) throw new Error("Please enter valid test card details.");
+  const booking = {
+    userId: user.uid,
+    serviceId: service.id,
+    service: service.name,
+    service_am: service.name_am || "",
+    address: form.address.trim(),
+    date: form.date,
+    notes: (form.notes || "").trim(),
+    amount: service.price_from,
+    payment_method: paymentMethod,
+    payment_status: paymentStatus,
+    card_last4: paymentMethod === "card" ? cardNumber.slice(-4) : null,
+    createdAt: serverTimestamp(),
+  };
+  const result = await addDoc(collection(db, "bookings"), booking);
+  return { id: result.id, amount: service.price_from, payment_status: paymentStatus };
+}
+
+export async function getMyBookings(user) {
+  const snapshot = await getDocs(query(
+    collection(db, "bookings"),
+    where("userId", "==", user.uid),
+    limit(100),
+  ));
+  return snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+export async function submitContact(form) {
+  await addDoc(collection(db, "messages"), {
+    name: form.name.trim(),
+    email: form.email.trim().toLowerCase(),
+    message: form.message.trim(),
+    createdAt: serverTimestamp(),
+  });
+  return { ok: true };
+}
+
+export function firebaseError(error) {
+  const messages = {
+    "auth/email-already-in-use": "This email is already registered. Log in instead.",
+    "auth/invalid-credential": "Wrong email or password.",
+    "auth/invalid-email": "Enter a valid email address.",
+    "auth/weak-password": "Password must be at least 6 characters.",
+    "auth/too-many-requests": "Too many requests. Please wait a little and try again.",
+    "permission-denied": "Firebase permissions are not configured for this operation yet.",
+  };
+  return new Error(messages[error?.code] || error?.message || "Request could not be completed.");
+}

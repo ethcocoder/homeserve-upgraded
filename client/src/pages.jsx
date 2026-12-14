@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, CalendarDays, Check, Clock3, ShieldCheck, Sparkles, Star } from "lucide-react";
-import { api } from "./api.js";
+import { getServices, submitContact } from "./firestore.js";
 import { useLang } from "./i18n.jsx";
 import { ErrorState, LoadingState, PageHeading, ServiceCard, TrustNote } from "./components.jsx";
 
@@ -21,7 +21,7 @@ export function useServices() {
       setLoading(false);
       return () => { active = false; };
     }
-    if (!pendingServices) pendingServices = api("/services").then((result) => {
+    if (!pendingServices) pendingServices = getServices().then((result) => {
       cachedServices = result;
       return result;
     }).catch((reason) => {
@@ -173,7 +173,7 @@ export function Contact() {
     setLoading(true);
     setMsg({ type: "", text: "" });
     try {
-      await api("/contact", { method: "POST", body: form });
+      await submitContact(form);
       setMsg({ type: "ok", text: t("contact.sent") });
       setForm({ name: "", email: "", message: "" });
     } catch (err) {
