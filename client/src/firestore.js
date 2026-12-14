@@ -1,7 +1,9 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   query,
@@ -9,7 +11,8 @@ import {
   setDoc,
   where,
 } from "firebase/firestore";
-import { db } from "./firebase.js";
+import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { db, storage } from "./firebase.js";
 
 const fallbackServices = [
   [1, "Home Cleaning", "Deep and regular cleaning for every room.", 30, "🧹", "የቤት ጽዳት", "ለእያንዳንዱ ክፍል ጥልቅ እና መደበኛ ጽዳት።"],
@@ -34,12 +37,18 @@ export async function getServices() {
   }
 }
 
+export async function getAdminServices() {
+  const snapshot = await getDocs(query(collection(db, "services"), limit(200)));
+  return snapshot.docs.map((item) => ({ ...item.data(), id: Number(item.data().id || item.id), docId: item.id })).sort((a, b) => a.id - b.id);
+}
+
+export async function getUserProfile(user) {
+  const snapshot = await getDoc(doc(db, "users", user.uid));
+  return snapshot.exists() ? snapshot.data() : {};
+}
+
 export async function saveUserProfile(user, name) {
-  await setDoc(doc(db, "users", user.uid), {
-    name,
-    email: user.email,
-    updatedAt: serverTimestamp(),
-  }, { merge: true });
+  await setDoc(doc(db, "users", user.uid), { name, email: user.email, updatedAt: serverTimestamp() }, { merge: true });
 }
 
 function luhn(number) {
@@ -60,7 +69,7 @@ export async function createBooking(user, service, form, payment) {
   const paymentMethod = payment.method === "card" ? "card" : "cash";
   const cardNumber = String(payment.card_number || "").replace(/\s/g, "");
   if (paymentMethod === "card" && (!/^\d{13,19}$/.test(cardNumber) || !luhn(cardNumber) || !/^\d{2}\/\d{2}$/.test(payment.expiry || "") || !/^\d{3,4}$/.test(payment.cvc || ""))) throw new Error("Please enter valid test card details.");
-  const booking = {
+  const result = await addDoc(collection(db, "bookings"), {
     userId: user.uid,
     serviceId: service.id,
     service: service.name,
@@ -73,28 +82,50 @@ export async function createBooking(user, service, form, payment) {
     payment_status: paymentStatus,
     card_last4: paymentMethod === "card" ? cardNumber.slice(-4) : null,
     createdAt: serverTimestamp(),
-  };
-  const result = await addDoc(collection(db, "bookings"), booking);
+  });
   return { id: result.id, amount: service.price_from, payment_status: paymentStatus };
 }
 
 export async function getMyBookings(user) {
-  const snapshot = await getDocs(query(
-    collection(db, "bookings"),
-    where("userId", "==", user.uid),
-    limit(100),
-  ));
+  const snapshot = await getDocs(query(collection(db, "bookings"), where("userId", "==", user.uid), limit(100)));
   return snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
 export async function submitContact(form) {
-  await addDoc(collection(db, "messages"), {
-    name: form.name.trim(),
-    email: form.email.trim().toLowerCase(),
-    message: form.message.trim(),
-    createdAt: serverTimestamp(),
-  });
+  await addDoc(collection(db, "messages"), { name: form.name.trim(), email: form.email.trim().toLowerCase(), message: form.message.trim(), createdAt: serverTimestamp() });
   return { ok: true };
+}
+
+export async function saveService(service) {
+  const id = String(service.id).trim();
+  if (!id || !service.name?.trim() || !service.description?.trim() || Number(service.price_from) < 0) throw new Error("Add a name, description, and valid price.");
+  await setDoc(doc(db, "services", id), {
+    id: Number(id),
+    name: service.name.trim(),
+    description: service.description.trim(),
+    price_from: Number(service.price_from),
+    icon: service.icon?.trim() || "🔧",
+    name_am: service.name_am?.trim() || "",
+    description_am: service.description_am?.trim() || "",
+    imageUrl: service.imageUrl || "",
+    updatedAt: serverTimestamp(),
+  }, { merge: true });
+}
+
+export async function removeService(service) {
+  await deleteDoc(doc(db, "services", String(service.docId || service.id)));
+}
+
+export async function uploadServiceImage(file, serviceId) {
+  if (!file?.type.startsWith("image/") || file.size > 5 * 1024 * 1024) throw new Error("Choose an image smaller than 5 MB.");
+  const imageRef = ref(storage, `service-images/${serviceId}-${Date.now()}-${file.name.replace(/[^a-z0-9._-]/gi, "-")}`);
+  const result = await uploadBytes(imageRef, file, { contentType: file.type });
+  return getDownloadURL(result.ref);
+}
+
+export async function getAdminMessages() {
+  const snapshot = await getDocs(query(collection(db, "messages"), limit(100)));
+  return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
 }
 
 export function firebaseError(error) {
@@ -104,6 +135,7 @@ export function firebaseError(error) {
     "auth/invalid-email": "Enter a valid email address.",
     "auth/weak-password": "Password must be at least 6 characters.",
     "auth/too-many-requests": "Too many requests. Please wait a little and try again.",
+    "auth/popup-closed-by-user": "Google sign-in was cancelled.",
     "permission-denied": "Firebase permissions are not configured for this operation yet.",
   };
   return new Error(messages[error?.code] || error?.message || "Request could not be completed.");

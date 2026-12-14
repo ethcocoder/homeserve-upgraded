@@ -7,6 +7,7 @@ import { Home, Services, About, Contact } from "./pages.jsx";
 import { Login, Signup } from "./AuthPages.jsx";
 import Book from "./Book.jsx";
 import MyBookings from "./MyBookings.jsx";
+import AdminDashboard from "./AdminDashboard.jsx";
 import { LoadingState } from "./components.jsx";
 
 function Protected({ children }) {
@@ -14,6 +15,15 @@ function Protected({ children }) {
   const loc = useLocation();
   if (!ready) return <LoadingState />;
   return user ? children : <Navigate to="/login" state={{ from: loc.pathname }} replace />;
+}
+
+function AdminProtected({ children }) {
+  const { user, ready } = useAuth();
+  const loc = useLocation();
+  if (!ready) return <LoadingState />;
+  if (!user) return <Navigate to="/login" state={{ from: loc.pathname }} replace />;
+  if (user.role !== "admin") return <main className="content-wrap page-wrap not-found"><h1>Admin access required</h1><p>Your account does not have the administrator role.</p><Link className="button button-primary" to="/">Back home</Link></main>;
+  return children;
 }
 
 function SiteHeader() {
@@ -47,6 +57,7 @@ function SiteHeader() {
             {user ? (
               <>
                 <Link className="header-bookings" to="/my-bookings">{t("nav.bookings")}</Link>
+                {user.role === "admin" && <Link className="header-bookings" to="/admin">Admin</Link>}
                 <button className="button button-outline button-small" type="button" onClick={logout}>{t("nav.logout")}</button>
               </>
             ) : (
@@ -94,6 +105,7 @@ export default function App() {
         <Route path="/signup" element={<Signup />} />
         <Route path="/book/:id" element={<Protected><Book /></Protected>} />
         <Route path="/my-bookings" element={<Protected><MyBookings /></Protected>} />
+        <Route path="/admin" element={<AdminProtected><AdminDashboard /></AdminProtected>} />
         <Route path="*" element={<main className="content-wrap not-found"><h1>{t("common.notFound")}</h1><Link className="button button-primary" to="/">{t("common.goHome")}</Link></main>} />
       </Routes>
       <SiteFooter />

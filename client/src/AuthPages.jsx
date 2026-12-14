@@ -6,7 +6,7 @@ import { useLang } from "./i18n.jsx";
 import { PageHeading } from "./components.jsx";
 
 function AuthForm({ mode }) {
-  const { login, signup } = useAuth();
+  const { login, signup, googleLogin } = useAuth();
   const { t } = useLang();
   const nav = useNavigate();
   const from = useLocation().state?.from || "/services";
@@ -22,6 +22,19 @@ function AuthForm({ mode }) {
     setError("");
     try {
       await (isSignup ? signup(form) : login(form));
+      nav(from, { replace: true });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function continueWithGoogle() {
+    setLoading(true);
+    setError("");
+    try {
+      await googleLogin();
       nav(from, { replace: true });
     } catch (err) {
       setError(err.message);
@@ -51,6 +64,10 @@ function AuthForm({ mode }) {
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="button button-primary" disabled={loading}>{loading ? t("common.wait") : t(isSignup ? "auth.signupBtn" : "auth.loginBtn")}</button>
         </form>
+        <div className="auth-divider"><span>or</span></div>
+        <button className="button google-button" type="button" onClick={continueWithGoogle} disabled={loading}>
+          <span className="google-mark" aria-hidden="true">G</span> Continue with Google
+        </button>
         <p className="auth-switch">{isSignup ? t("auth.haveAccount") : t("auth.newHere")} {" "}<Link to={isSignup ? "/login" : "/signup"} state={{ from }}>{isSignup ? t("auth.loginBtn") : t("auth.createLink")}</Link></p>
       </section>
     </main>

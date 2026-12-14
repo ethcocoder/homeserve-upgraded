@@ -20,11 +20,12 @@ The Firebase web configuration for project `home-services-4f1cf` is included in 
 
 In the Firebase console for `home-services-4f1cf`:
 
-1. Enable **Authentication → Sign-in method → Email/Password**.
+1. Enable **Authentication → Sign-in method → Email/Password** and **Google**.
 2. Create a **Cloud Firestore** database.
-3. Deploy the rules in [`firestore.rules`](./firestore.rules), or paste them into Firestore Rules. Do not use open test-mode rules in production.
+3. Enable **Storage**, then deploy both [`firestore.rules`](./firestore.rules) and [`storage.rules`](./storage.rules). Do not use open test-mode rules in production.
 4. Add the service catalog to a `services` collection. Each document should contain `id`, `name`, `description`, `price_from`, `icon`, `name_am`, and `description_am`. If the collection is empty or temporarily unavailable, the UI displays the built-in catalog fallback so the preview remains usable.
 5. Add the preview and production domains under **Authentication → Settings → Authorized domains**.
+6. To grant admin access, create an authenticated user through the app, then set `role: "admin"` on that user’s document at `users/{uid}` in Firestore. Admin access is enforced by Firestore and Storage rules; hiding the dashboard link alone is not a security control.
 
 The app writes the following collections:
 
@@ -32,6 +33,8 @@ The app writes the following collections:
 - `bookings/{bookingId}`: user-owned booking records. Only the card last four digits are stored; no full card number or CVC is persisted.
 - `messages/{messageId}`: contact form submissions.
 - `services/{serviceId}`: public service catalog documents.
+
+The `/admin` workspace supports product creation/editing, price changes, English and Amharic content, emoji icons, product image uploads to Storage, catalog deletion, and a read-only contact-message inbox. Admin users see the dashboard link after their Firestore role is set.
 
 To override the included Firebase configuration at build time, copy `client/.env.example` to `client/.env` and provide the `VITE_FIREBASE_*` values.
 
