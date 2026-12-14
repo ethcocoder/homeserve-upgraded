@@ -25,7 +25,8 @@ In the Firebase console for `home-services-4f1cf`:
 3. Enable **Storage**, then deploy both [`firestore.rules`](./firestore.rules) and [`storage.rules`](./storage.rules). Do not use open test-mode rules in production.
 4. Add the service catalog to a `services` collection. Each document should contain `id`, `name`, `description`, `price_from`, `icon`, `name_am`, and `description_am`. If the collection is empty or temporarily unavailable, the UI displays the built-in catalog fallback so the preview remains usable.
 5. Add the preview and production domains under **Authentication → Settings → Authorized domains**.
-6. To grant admin access, create an authenticated user through the app, then set `role: "admin"` on that user’s document at `users/{uid}` in Firestore. Admin access is enforced by Firestore and Storage rules; hiding the dashboard link alone is not a security control.
+6. The bootstrap admins are `ethconati@gmail.com` and `natnaelparadox@gmail.com`. Each account should sign in once with Google so Firebase creates the account and profile. The rules recognize these exact authenticated emails as admins and the app persists their admin role in `users/{uid}`.
+7. Additional admins can be created from the dashboard’s **Invite another admin** form. The invited person can then sign in with Google or email/password using the invited email. Admin access is enforced by Firestore and Storage rules; hiding the dashboard link alone is not a security control.
 
 The app writes the following collections:
 

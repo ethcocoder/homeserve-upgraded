@@ -14,6 +14,8 @@ import {
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { db, storage } from "./firebase.js";
 
+export const BOOTSTRAP_ADMIN_EMAILS = ["ethconati@gmail.com", "natnaelparadox@gmail.com"];
+
 const fallbackServices = [
   [1, "Home Cleaning", "Deep and regular cleaning for every room.", 30, "🧹", "የቤት ጽዳት", "ለእያንዳንዱ ክፍል ጥልቅ እና መደበኛ ጽዳት።"],
   [2, "Plumbing", "Leaks, blocked drains, taps and pipe fitting.", 25, "🚰", "የውሃ ቧንቧ ሥራ", "የውሃ ልቅሶ፣ የተደፈነ ቱቦ፣ ቧንቧ እና የቱቦ ገጠማ።"],
@@ -42,13 +44,37 @@ export async function getAdminServices() {
   return snapshot.docs.map((item) => ({ ...item.data(), id: Number(item.data().id || item.id), docId: item.id })).sort((a, b) => a.id - b.id);
 }
 
+export function isBootstrapAdminEmail(email) {
+  return BOOTSTRAP_ADMIN_EMAILS.includes(String(email || "").trim().toLowerCase());
+}
+
+export async function getAdminInvite(email) {
+  const snapshot = await getDoc(doc(db, "adminInvites", encodeURIComponent(String(email).trim().toLowerCase())));
+  return snapshot.exists() ? snapshot.data() : null;
+}
+
+export async function createAdminInvite(email, creator) {
+  const normalized = String(email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) throw new Error("Enter a valid admin email address.");
+  await setDoc(doc(db, "adminInvites", encodeURIComponent(normalized)), { email: normalized, createdBy: creator.uid, createdAt: serverTimestamp() });
+}
+
+export async function getAdminInvites() {
+  const snapshot = await getDocs(query(collection(db, "adminInvites"), limit(100)));
+  return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+}
+
+export async function removeAdminInvite(invite) {
+  await deleteDoc(doc(db, "adminInvites", invite.id));
+}
+
 export async function getUserProfile(user) {
   const snapshot = await getDoc(doc(db, "users", user.uid));
   return snapshot.exists() ? snapshot.data() : {};
 }
 
-export async function saveUserProfile(user, name) {
-  await setDoc(doc(db, "users", user.uid), { name, email: user.email, updatedAt: serverTimestamp() }, { merge: true });
+export async function saveUserProfile(user, name, role) {
+  await setDoc(doc(db, "users", user.uid), { name, email: user.email, ...(role ? { role } : {}), updatedAt: serverTimestamp() }, { merge: true });
 }
 
 function luhn(number) {

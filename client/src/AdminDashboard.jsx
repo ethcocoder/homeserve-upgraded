@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ImagePlus, Pencil, Plus, RefreshCw, Save, Trash2, Upload, X } from "lucide-react";
 import { useAuth } from "./auth.jsx";
-import { getAdminMessages, getAdminServices, removeService, saveService, uploadServiceImage } from "./firestore.js";
+import { createAdminInvite, getAdminInvites, getAdminMessages, getAdminServices, removeAdminInvite, removeService, saveService, uploadServiceImage } from "./firestore.js";
 import { ErrorState, LoadingState, PageHeading } from "./components.jsx";
 
 const blank = { id: "", name: "", description: "", price_from: "", icon: "🔧", name_am: "", description_am: "", imageUrl: "" };
@@ -10,6 +10,8 @@ export default function AdminDashboard() {
   const { user } = useAuth();
   const [services, setServices] = useState([]);
   const [messages, setMessages] = useState([]);
+  const [invites, setInvites] = useState([]);
+  const [inviteEmail, setInviteEmail] = useState("");
   const [form, setForm] = useState(blank);
   const [image, setImage] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -21,9 +23,10 @@ export default function AdminDashboard() {
     setLoading(true);
     setError("");
     try {
-      const [catalog, inbox] = await Promise.all([getAdminServices(), getAdminMessages()]);
+      const [catalog, inbox, pendingInvites] = await Promise.all([getAdminServices(), getAdminMessages(), getAdminInvites()]);
       setServices(catalog);
       setMessages(inbox);
+      setInvites(pendingInvites);
     } catch (reason) {
       setError(reason.message || "Unable to load the admin data.");
     } finally {
@@ -86,6 +89,22 @@ export default function AdminDashboard() {
     }
   }
 
+  async function inviteAdmin(event) {
+    event.preventDefault();
+    try {
+      await createAdminInvite(inviteEmail, user);
+      setInviteEmail("");
+      setNotice("Admin invitation saved. The recipient becomes an admin after signing in with that email.");
+      await load();
+    } catch (reason) { setError(reason.message || "Unable to create the admin invitation."); }
+  }
+
+  async function revokeInvite(invite) {
+    await removeAdminInvite(invite);
+    setNotice(`Admin invitation for ${invite.email} revoked.`);
+    await load();
+  }
+
   if (loading) return <main className="content-wrap page-wrap"><LoadingState label="Loading admin workspace…" /></main>;
   if (error && !services.length) return <main className="content-wrap page-wrap"><ErrorState message={error} onRetry={load} /></main>;
 
@@ -137,6 +156,12 @@ export default function AdminDashboard() {
       <section className="admin-panel admin-inbox">
         <div className="admin-panel-heading"><div><p className="eyebrow">Inbox</p><h2>Recent contact messages</h2></div></div>
         {messages.length === 0 ? <p className="empty-note">No contact messages yet.</p> : <div className="admin-messages">{messages.map((message) => <article key={message.id}><div><strong>{message.name}</strong><span>{message.email}</span></div><p>{message.message}</p></article>)}</div>}
+      </section>
+      <section className="admin-panel admin-inbox">
+        <div className="admin-panel-heading"><div><p className="eyebrow">Access control</p><h2>Invite another admin</h2></div></div>
+        <p className="page-description admin-small-copy">Invitees can use Google or email/password with the invited email. Admin access is enforced by Firebase rules.</p>
+        <form className="admin-invite-form" onSubmit={inviteAdmin}><input type="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder="admin@example.com" required /><button className="button button-primary" type="submit"><Plus size={16} /> Invite admin</button></form>
+        {!!invites.length && <div className="admin-invite-list">{invites.map((invite) => <div key={invite.id}><span>{invite.email}</span><button className="text-button danger-text" type="button" onClick={() => revokeInvite(invite)}>Revoke</button></div>)}</div>}
       </section>
     </main>
   );

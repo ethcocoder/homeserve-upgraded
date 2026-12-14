@@ -6,8 +6,12 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isBootstrapAdmin() {
+      return signedIn() && request.auth.token.email in ['ethconati@gmail.com', 'natnaelparadox@gmail.com'];
+    }
+
     function isAdmin() {
-      return signedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      return isBootstrapAdmin() || (signedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
     }
 
     match /services/{serviceId} {
@@ -16,8 +20,17 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read, create, update: if signedIn() && request.auth.uid == userId;
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if signedIn() && request.auth.uid == userId
+        && (!('role' in request.resource.data) || request.resource.data.role == 'customer' || isBootstrapAdmin());
+      allow update: if signedIn() && request.auth.uid == userId
+        && ((!('role' in request.resource.data) && ('role' in resource.data)) || request.resource.data.role == resource.data.role || (request.resource.data.role == 'admin' && isBootstrapAdmin()));
       allow delete: if false;
+    }
+
+    match /adminInvites/{inviteId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.email == request.auth.token.email);
+      allow create, update, delete: if isAdmin();
     }
 
     match /bookings/{bookingId} {
