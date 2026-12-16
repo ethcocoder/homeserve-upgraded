@@ -46,7 +46,10 @@ service cloud.firestore {
         && request.resource.data.payment_method in ['card', 'cash']
         && request.resource.data.payment_status in ['paid', 'pay_on_arrival'];
       allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
-      allow update, delete: if false;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status in ['pending', 'confirmed', 'in_progress', 'completed', 'cancelled'];
+      allow delete: if false;
     }
 
     match /messages/{messageId} {

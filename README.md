@@ -31,11 +31,11 @@ In the Firebase console for `home-services-4f1cf`:
 The app writes the following collections:
 
 - `users/{uid}`: display name and email profile data.
-- `bookings/{bookingId}`: user-owned booking records. Only the card last four digits are stored; no full card number or CVC is persisted.
+- `bookings/{bookingId}`: booking requests. Customers can read only their own records; admins can review all requests and update only the workflow status. Only the card last four digits are stored; no full card number or CVC is persisted.
 - `messages/{messageId}`: contact form submissions.
 - `services/{serviceId}`: public service catalog documents.
 
-The `/admin` workspace supports product creation/editing, price changes, English and Amharic content, emoji icons, product image uploads to Storage, catalog deletion, a one-time **Migrate default catalog** batch migration, and a read-only contact-message inbox. Admin users see the dashboard link after their Firestore role is set. The migration only writes the starter catalog when the Firestore `services` collection is empty; it never overwrites an existing live catalog.
+The `/admin` workspace supports product creation/editing, price changes, English and Amharic content, emoji icons, product image uploads to Storage, catalog deletion, a one-time **Migrate default catalog** batch migration, booking-request management, and a read-only contact-message inbox. Booking requests can be moved through **pending**, **confirmed**, **in progress**, **completed**, and **cancelled**. Customers see the current request status in **My bookings**. Firestore rules restrict admin booking updates to the `status` and `updatedAt` fields. Admin users see the dashboard link after their Firestore role is set. The migration only writes the starter catalog when the Firestore `services` collection is empty; it never overwrites an existing live catalog.
 
 To override the included Firebase configuration at build time, copy `client/.env.example` to `client/.env` and provide the `VITE_FIREBASE_*` values.
 

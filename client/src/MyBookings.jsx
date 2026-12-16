@@ -41,7 +41,7 @@ export default function MyBookings() {
             <p className="booking-address"><MapPin size={15} /> {booking.address}</p>
             <div className="booking-card-bottom">
               <span className="booking-amount">ETB {booking.amount}</span>
-              <span className={`status-pill ${booking.payment_status === "paid" ? "paid" : ""}`}>{booking.payment_status === "paid" ? t("my.paid") : t("my.cash")}{booking.card_last4 ? ` ····${booking.card_last4}` : ""}</span>
+              <div className="booking-statuses"><span className={`status-pill request-${booking.status || "pending"}`}>{(booking.status || "pending").replaceAll("_", " ")}</span><span className={`status-pill ${booking.payment_status === "paid" ? "paid" : ""}`}>{booking.payment_status === "paid" ? t("my.paid") : t("my.cash")}{booking.card_last4 ? ` ····${booking.card_last4}` : ""}</span></div>
             </div>
           </article>
         ))}

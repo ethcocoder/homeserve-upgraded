@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { ImagePlus, LayoutDashboard, Pencil, Plus, RefreshCw, Save, Shield, Trash2, Upload, Users, X, Inbox, Package } from "lucide-react";
+import { CalendarDays, ImagePlus, LayoutDashboard, Pencil, Plus, RefreshCw, Save, Shield, Trash2, Upload, Users, X, Inbox, Package } from "lucide-react";
 import { useAuth } from "./auth.jsx";
-import { createAdminInvite, getAdminInvites, getAdminMessages, getAdminServices, migrateLegacyCatalog, removeAdminInvite, removeService, saveService, uploadServiceImage } from "./firestore.js";
+import { createAdminInvite, getAdminBookings, getAdminInvites, getAdminMessages, getAdminServices, migrateLegacyCatalog, removeAdminInvite, removeService, saveService, updateBookingStatus, uploadServiceImage } from "./firestore.js";
 import { ErrorState, LoadingState } from "./components.jsx";
 
 const blank = { id: "", name: "", description: "", price_from: "", icon: "🔧", name_am: "", description_am: "", imageUrl: "" };
 const navItems = [
   ["overview", LayoutDashboard, "Overview"],
   ["services", Package, "Services & prices"],
+  ["bookings", CalendarDays, "Booking requests"],
   ["messages", Inbox, "Messages"],
   ["access", Shield, "Admin access"],
 ];
@@ -17,6 +18,7 @@ export default function AdminDashboard() {
   const [activeSection, setActiveSection] = useState("overview");
   const [services, setServices] = useState([]);
   const [messages, setMessages] = useState([]);
+  const [bookings, setBookings] = useState([]);
   const [invites, setInvites] = useState([]);
   const [inviteEmail, setInviteEmail] = useState("");
   const [form, setForm] = useState(blank);
@@ -30,8 +32,8 @@ export default function AdminDashboard() {
   async function load() {
     setLoading(true); setError("");
     try {
-      const [catalog, inbox, pendingInvites] = await Promise.all([getAdminServices(), getAdminMessages(), getAdminInvites()]);
-      setServices(catalog); setMessages(inbox); setInvites(pendingInvites);
+      const [catalog, inbox, pendingInvites, requests] = await Promise.all([getAdminServices(), getAdminMessages(), getAdminInvites(), getAdminBookings()]);
+      setServices(catalog); setMessages(inbox); setInvites(pendingInvites); setBookings(requests);
     } catch (reason) { setError(reason.message || "Unable to load the admin data."); }
     finally { setLoading(false); }
   }
@@ -62,6 +64,10 @@ export default function AdminDashboard() {
     try { await removeAdminInvite(invite); setNotice(`Admin invitation for ${invite.email} revoked.`); await load(); }
     catch (reason) { setError(reason.message || "Unable to revoke the invitation."); }
   }
+  async function changeBookingStatus(booking, status) {
+    try { await updateBookingStatus(booking.id, status); setNotice(`Booking for ${booking.service} is now ${status.replaceAll("_", " ")}.`); await load(); }
+    catch (reason) { setError(reason.message || "Unable to update the booking request."); }
+  }
   async function migrateCatalog() {
     setMigrating(true); setError("");
     try {
@@ -82,7 +88,7 @@ export default function AdminDashboard() {
         <aside className="admin-sidebar">
           <div className="admin-sidebar-brand"><span className="brand-mark"><Shield size={18} /></span><div><strong>Admin console</strong><span>HomeServe CMS</span></div></div>
           <nav className="admin-sidebar-nav" aria-label="Admin sections">
-            {navItems.map(([id, Icon, label]) => <button key={id} className={activeSection === id ? "is-active" : ""} type="button" onClick={() => setActiveSection(id)}><Icon size={17} /><span>{label}</span>{id === "messages" && messages.length > 0 && <b>{messages.length}</b>}</button>)}
+            {navItems.map(([id, Icon, label]) => <button key={id} className={activeSection === id ? "is-active" : ""} type="button" onClick={() => setActiveSection(id)}><Icon size={17} /><span>{label}</span>{id === "messages" && messages.length > 0 && <b>{messages.length}</b>}{id === "bookings" && bookings.filter((booking) => !["completed", "cancelled"].includes(booking.status)).length > 0 && <b>{bookings.filter((booking) => !["completed", "cancelled"].includes(booking.status)).length}</b>}</button>)}
           </nav>
           <div className="admin-sidebar-user"><span className="admin-avatar">{user.name.slice(0, 1).toUpperCase()}</span><div><strong>{user.name}</strong><span>{user.email}</span></div></div>
         </aside>
@@ -90,7 +96,8 @@ export default function AdminDashboard() {
           <header className="admin-topbar"><div><p className="eyebrow">Admin workspace</p><h1>{navItems.find(([id]) => id === activeSection)?.[2]}</h1></div><button className="button button-outline" type="button" onClick={load}><RefreshCw size={16} /> Refresh</button></header>
           {error && <p className="form-error" role="alert">{error}</p>}
           {notice && <p className="notice notice-success" role="status">{notice}</p>}
-          {activeSection === "overview" && <Overview services={services} messages={messages} invites={invites} totalPrice={totalPrice} onServices={() => setActiveSection("services")} onMessages={() => setActiveSection("messages")} onAccess={() => setActiveSection("access")} onNew={startNew} />}
+          {activeSection === "overview" && <Overview services={services} bookings={bookings} messages={messages} invites={invites} totalPrice={totalPrice} onServices={() => setActiveSection("services")} onBookings={() => setActiveSection("bookings")} onMessages={() => setActiveSection("messages")} onAccess={() => setActiveSection("access")} onNew={startNew} />}
+          {activeSection === "bookings" && <BookingsManager bookings={bookings} onStatus={changeBookingStatus} />}
           {activeSection === "services" && <ServicesManager services={services} form={form} image={image} saving={saving} migrating={migrating} onMigrate={migrateCatalog} onChange={change} onImage={setImage} onSubmit={submit} onEdit={edit} onNew={startNew} onRemove={remove} onClear={() => { setForm(blank); setImage(null); }} />}
           {activeSection === "messages" && <MessagesManager messages={messages} />}
           {activeSection === "access" && <AccessManager invites={invites} inviteEmail={inviteEmail} setInviteEmail={setInviteEmail} onInvite={inviteAdmin} onRevoke={revokeInvite} />}
@@ -100,8 +107,13 @@ export default function AdminDashboard() {
   );
 }
 
-function Overview({ services, messages, invites, totalPrice, onServices, onMessages, onAccess, onNew }) {
-  return <div className="admin-section-content"><div className="admin-welcome"><div><span className="eyebrow">Control center</span><h2>Everything in one place.</h2><p>Manage the catalog, customer messages, and administrator access from the sidebar.</p></div><button className="button button-primary" type="button" onClick={onNew}><Plus size={16} /> Add product</button></div><section className="admin-stats"><div><strong>{services.length}</strong><span>Products</span></div><div><strong>{messages.length}</strong><span>Contact messages</span></div><div><strong>ETB {totalPrice}</strong><span>Total price points</span></div><div><strong>{invites.length}</strong><span>Pending invites</span></div></section><div className="admin-overview-grid"><button className="admin-overview-card" type="button" onClick={onServices}><Package size={21} /><strong>Services & prices</strong><span>Edit names, prices, translations, icons, and images.</span></button><button className="admin-overview-card" type="button" onClick={onMessages}><Inbox size={21} /><strong>Customer inbox</strong><span>Review contact requests from your customers.</span></button><button className="admin-overview-card" type="button" onClick={onAccess}><Users size={21} /><strong>Admin access</strong><span>Invite trusted team members using Google or email.</span></button></div></div>;
+function Overview({ services, bookings, messages, invites, totalPrice, onServices, onBookings, onMessages, onAccess, onNew }) {
+  return <div className="admin-section-content"><div className="admin-welcome"><div><span className="eyebrow">Control center</span><h2>Everything in one place.</h2><p>Manage services, booking requests, customer messages, and administrator access.</p></div><button className="button button-primary" type="button" onClick={onNew}><Plus size={16} /> Add product</button></div><section className="admin-stats"><div><strong>{services.length}</strong><span>Products</span></div><div><strong>{bookings.length}</strong><span>Booking requests</span></div><div><strong>ETB {totalPrice}</strong><span>Total price points</span></div><div><strong>{invites.length}</strong><span>Pending invites</span></div></section><div className="admin-overview-grid"><button className="admin-overview-card" type="button" onClick={onServices}><Package size={21} /><strong>Services & prices</strong><span>Edit names, prices, translations, icons, and images.</span></button><button className="admin-overview-card" type="button" onClick={onBookings}><CalendarDays size={21} /><strong>Booking requests</strong><span>Review, confirm, progress, or cancel customer bookings.</span></button><button className="admin-overview-card" type="button" onClick={onMessages}><Inbox size={21} /><strong>Customer inbox</strong><span>Review contact requests from your customers.</span></button><button className="admin-overview-card" type="button" onClick={onAccess}><Users size={21} /><strong>Admin access</strong><span>Invite trusted team members using Google or email.</span></button></div></div>;
+}
+
+function BookingsManager({ bookings, onStatus }) {
+  const statuses = ["pending", "confirmed", "in_progress", "completed", "cancelled"];
+  return <div className="admin-section-content"><div className="admin-section-heading"><div><span className="eyebrow">Operations</span><h2>Booking requests</h2></div><span className="admin-count-pill">{bookings.length} total</span></div><section className="admin-panel admin-bookings-panel">{bookings.length === 0 ? <p className="empty-note">No customer booking requests yet.</p> : <div className="admin-booking-list">{bookings.map((booking) => <article className="admin-booking" key={booking.id}><div className="admin-booking-main"><div className="admin-booking-title"><CalendarDays size={18} /><div><strong>{booking.service}</strong><span>{booking.date} · {booking.userId}</span></div></div><p><b>Address:</b> {booking.address}</p>{booking.notes && <p><b>Notes:</b> {booking.notes}</p>}</div><div className="admin-booking-meta"><strong>ETB {booking.amount}</strong><span className={`status-pill ${booking.payment_status === "paid" ? "paid" : ""}`}>{booking.payment_status === "paid" ? "Paid" : "Pay on arrival"}</span><label className="field"><span className="field-label">Request status</span><select value={booking.status || "pending"} onChange={(event) => onStatus(booking, event.target.value)}>{statuses.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select></label></div></article>)}</div>}</section></div>;
 }
 
 function ServicesManager({ services, form, image, saving, migrating, onMigrate, onChange, onImage, onSubmit, onEdit, onNew, onRemove, onClear }) {

@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   writeBatch,
 } from "firebase/firestore";
@@ -111,6 +112,7 @@ export async function createBooking(user, service, form, payment) {
     amount: service.price_from,
     payment_method: paymentMethod,
     payment_status: paymentStatus,
+    status: "pending",
     card_last4: paymentMethod === "card" ? cardNumber.slice(-4) : null,
     createdAt: serverTimestamp(),
   });
@@ -120,6 +122,17 @@ export async function createBooking(user, service, form, payment) {
 export async function getMyBookings(user) {
   const snapshot = await getDocs(query(collection(db, "bookings"), where("userId", "==", user.uid), limit(100)));
   return snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+export async function getAdminBookings() {
+  const snapshot = await getDocs(query(collection(db, "bookings"), limit(200)));
+  return snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+export async function updateBookingStatus(bookingId, status) {
+  const allowed = ["pending", "confirmed", "in_progress", "completed", "cancelled"];
+  if (!allowed.includes(status)) throw new Error("Invalid booking status.");
+  await updateDoc(doc(db, "bookings", bookingId), { status, updatedAt: serverTimestamp() });
 }
 
 export async function submitContact(form) {
