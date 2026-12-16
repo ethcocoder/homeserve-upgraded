@@ -73,7 +73,7 @@ Host `client/dist` on a static host or CDN. Configure Firebase Authentication au
 
 ## Payment notice
 
-The card flow is a simulation inherited from the original project. It validates a test number and stores only the last four digits; it does not charge a card and is not connected to a payment processor. The interface warns users not to enter real card details. Do not enable this simulated card route for real-money use; integrate a PCI-compliant payment provider first.
+The customer booking UI does not offer card payments. It supports pay on arrival and manually verified CBE or telebirr transfers. CBE and telebirr are not connected through a bank API; an administrator verifies the submitted transaction number against the provider account before marking the booking as paid.
 
 ## Visual asset
 

@@ -43,7 +43,7 @@ service cloud.firestore {
         && request.resource.data.notes is string
         && request.resource.data.notes.size() <= 1000
         && request.resource.data.amount is number
-        && request.resource.data.payment_method in ['card', 'cash', 'cbe', 'telebirr']
+        && request.resource.data.payment_method in ['cash', 'cbe', 'telebirr']
         && request.resource.data.payment_status in ['paid', 'pay_on_arrival', 'pending_verification']
         && ((request.resource.data.payment_method in ['cbe', 'telebirr']
           && request.resource.data.payer_name is string
@@ -53,7 +53,7 @@ service cloud.firestore {
           && request.resource.data.payer_phone.size() >= 7
           && request.resource.data.transaction_number is string
           && request.resource.data.transaction_number.size() >= 4)
-          || request.resource.data.payment_method in ['card', 'cash']);
+          || request.resource.data.payment_method in ['cash']);
       allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'payment_status', 'payment_verification_message', 'payment_verified_at', 'payment_verified_by'])

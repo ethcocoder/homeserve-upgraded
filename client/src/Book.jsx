@@ -14,15 +14,13 @@ export default function Book() {
   const { services, loading: servicesLoading, error: servicesError, retry } = useServices();
   const service = services.find((item) => String(item.id) === id);
   const [form, setForm] = useState({ address: "", date: "", notes: "" });
-  const [method, setMethod] = useState("card");
-  const [card, setCard] = useState({ card_number: "", expiry: "", cvc: "" });
+  const [method, setMethod] = useState("cash");
   const [manualPayment, setManualPayment] = useState({ account_name: "", phone: "", transaction_number: "" });
   const [paymentAccounts, setPaymentAccounts] = useState([]);
   const [error, setError] = useState("");
   const [done, setDone] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const change = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
-  const changeCard = (event) => setCard((current) => ({ ...current, [event.target.name]: event.target.value }));
   const today = new Date().toISOString().slice(0, 10);
   useEffect(() => { getPaymentAccounts().then(setPaymentAccounts).catch(() => {}); }, []);
 
@@ -31,10 +29,9 @@ export default function Book() {
     setSubmitting(true);
     setError("");
     try {
-      const payment = method === "card" ? { method, ...card } : ["cbe", "telebirr"].includes(method) ? { method, ...manualPayment } : { method };
+      const payment = ["cbe", "telebirr"].includes(method) ? { method, ...manualPayment } : { method };
       const result = await createBooking(user, service, form, payment);
       setDone(result);
-      setCard({ card_number: "", expiry: "", cvc: "" });
     } catch (err) {
       setError(firebaseError(err).message);
     } finally {
@@ -76,22 +73,13 @@ export default function Book() {
             <fieldset className="payment-fieldset">
               <legend>{t("book.payment")}</legend>
               <div className="payment-options">
-                <label className={`payment-choice ${method === "card" ? "is-selected" : ""}`}><input type="radio" name="payment_method" checked={method === "card"} onChange={() => setMethod("card")} />{t("book.payCard")}</label>
                 <label className={`payment-choice ${method === "cash" ? "is-selected" : ""}`}><input type="radio" name="payment_method" checked={method === "cash"} onChange={() => setMethod("cash")} />{t("book.payCash")}</label>
                 {paymentAccounts.filter((account) => account.enabled !== false).map((account) => <label key={account.id} className={`payment-choice ${method === account.id ? "is-selected" : ""}`}><input type="radio" name="payment_method" checked={method === account.id} onChange={() => setMethod(account.id)} />Pay with {account.id === "cbe" ? "CBE" : "telebirr"}</label>)}
               </div>
-              {method === "card" && <>
-                <div className="card-fields">
-                  <Field label={t("book.cardNumber")}><input name="card_number" autoComplete="off" inputMode="numeric" maxLength={23} placeholder="4242 4242 4242 4242" value={card.card_number} onChange={changeCard} required /></Field>
-                  <Field label={t("book.expiry")}><input name="expiry" autoComplete="off" inputMode="numeric" maxLength={5} placeholder="MM/YY" value={card.expiry} onChange={changeCard} required /></Field>
-                  <Field label={t("book.cvc")}><input name="cvc" autoComplete="off" inputMode="numeric" maxLength={4} placeholder="123" value={card.cvc} onChange={changeCard} required /></Field>
-                </div>
-                <p className="demo-warning">{t("book.demo")}</p>
-              </>}
               {["cbe", "telebirr"].includes(method) && <div className="manual-payment-box"><strong>Send ETB {service.price_from} using {method === "cbe" ? "CBE" : "telebirr"}</strong>{paymentAccounts.filter((account) => account.id === method).map((account) => <p key={account.id}>Account name: <b>{account.account_name}</b><br />Account number: <b>{account.account_number}</b>{account.instructions && <><br />{account.instructions}</>}</p>)}<div className="card-fields"><Field label="Payer account name"><input name="account_name" value={manualPayment.account_name} onChange={(event) => setManualPayment((current) => ({ ...current, account_name: event.target.value }))} maxLength={100} required /></Field><Field label="Phone number"><input name="phone" value={manualPayment.phone} onChange={(event) => setManualPayment((current) => ({ ...current, phone: event.target.value }))} inputMode="tel" maxLength={20} required /></Field><Field label="Transaction number"><input name="transaction_number" value={manualPayment.transaction_number} onChange={(event) => setManualPayment((current) => ({ ...current, transaction_number: event.target.value }))} maxLength={80} required /></Field></div><p className="field-hint">Your booking stays pending until an admin verifies this transaction.</p></div>}
             </fieldset>
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="button button-primary booking-submit" disabled={submitting}>{submitting ? t("book.processing") : method === "card" ? t("book.payBook") : t("book.confirm")}</button>
+            <button className="button button-primary booking-submit" disabled={submitting}>{submitting ? t("book.processing") : t("book.confirm")}</button>
           </form>
         </section>
         <aside className="booking-sidebar">

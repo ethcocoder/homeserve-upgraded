@@ -96,13 +96,11 @@ function luhn(number) {
 }
 
 export async function createBooking(user, service, form, payment) {
-  if (!form.address?.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(form.date) || !payment.method) throw new Error("Please complete the address, date and payment method.");
+  if (!form.address?.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(form.date) || !["cash", "cbe", "telebirr"].includes(payment.method)) throw new Error("Please complete the address, date and payment method.");
   const manualPayment = ["cbe", "telebirr"].includes(payment.method);
   if (manualPayment && (!payment.account_name?.trim() || !/^\+?[0-9\s-]{7,20}$/.test(payment.phone || "") || !/^[a-zA-Z0-9-]{4,80}$/.test(payment.transaction_number?.trim() || ""))) throw new Error("Enter the payer name, a valid phone number, and the transaction number.");
-  const paymentStatus = payment.method === "card" ? "paid" : manualPayment ? "pending_verification" : "pay_on_arrival";
-  const paymentMethod = payment.method === "card" ? "card" : payment.method === "cash" ? "cash" : payment.method;
-  const cardNumber = String(payment.card_number || "").replace(/\s/g, "");
-  if (paymentMethod === "card" && (!/^\d{13,19}$/.test(cardNumber) || !luhn(cardNumber) || !/^\d{2}\/\d{2}$/.test(payment.expiry || "") || !/^\d{3,4}$/.test(payment.cvc || ""))) throw new Error("Please enter valid test card details.");
+  const paymentStatus = manualPayment ? "pending_verification" : "pay_on_arrival";
+  const paymentMethod = payment.method;
   const result = await addDoc(collection(db, "bookings"), {
     userId: user.uid,
     serviceId: service.id,
@@ -116,7 +114,7 @@ export async function createBooking(user, service, form, payment) {
     payment_status: paymentStatus,
     ...(manualPayment ? { payer_name: payment.account_name.trim(), payer_phone: payment.phone.trim(), transaction_number: payment.transaction_number.trim() } : {}),
     status: "pending",
-    card_last4: paymentMethod === "card" ? cardNumber.slice(-4) : null,
+    card_last4: null,
     createdAt: serverTimestamp(),
   });
   return { id: result.id, amount: service.price_from, payment_status: paymentStatus, payment_method: paymentMethod };
