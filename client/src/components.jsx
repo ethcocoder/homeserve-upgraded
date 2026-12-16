@@ -13,6 +13,7 @@ import {
   Wrench,
   Zap,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useLang } from "./i18n.jsx";
 
 const SERVICE_ICONS = [
@@ -67,7 +68,7 @@ export function PageHeading({ eyebrow, title, description, align = "left" }) {
   );
 }
 
-export function ServiceCard({ service, serviceName, description, priceLabel, bookLabel, onBook }) {
+export function ServiceCard({ service, serviceName, description, priceLabel, bookLabel, detailsLabel, onBook }) {
   return (
     <article className="service-card">
       <div className="service-card-top">
@@ -78,11 +79,7 @@ export function ServiceCard({ service, serviceName, description, priceLabel, boo
       <p>{description}</p>
       <div className="service-card-bottom">
         <span className="service-price">{priceLabel}</span>
-        {onBook && (
-          <button className="book-link" type="button" onClick={onBook}>
-            {bookLabel}<span aria-hidden="true"> →</span>
-          </button>
-        )}
+        <span className="service-card-actions">{detailsLabel && <Link className="book-link" to={`/service/${service.id}`}>{detailsLabel}</Link>}{onBook && <button className="book-link" type="button" onClick={onBook}>{bookLabel}<span aria-hidden="true"> →</span></button>}</span>
       </div>
     </article>
   );

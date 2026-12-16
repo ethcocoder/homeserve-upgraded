@@ -16,7 +16,7 @@ async function resolveUser(firebaseUser) {
   if (role === "admin" && profile.role !== "admin") {
     try { await saveUserProfile(firebaseUser, firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "HomeServe admin", "admin"); } catch {}
   }
-  return { id: firebaseUser.uid, uid: firebaseUser.uid, name: profile.name || firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "HomeServe customer", email: firebaseUser.email, role };
+  return { id: firebaseUser.uid, uid: firebaseUser.uid, name: profile.name || firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "HomeServe customer", email: firebaseUser.email, photoURL: firebaseUser.photoURL || "", role };
 }
 
 export function AuthProvider({ children }) {

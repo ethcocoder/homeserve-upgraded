@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, ImagePlus, LayoutDashboard, Pencil, Plus, RefreshCw, Save, Shield, Trash2, Upload, Users, X, Inbox, Package } from "lucide-react";
+import { CalendarDays, ImagePlus, LayoutDashboard, Pencil, Plus, RefreshCw, Save, Shield, Trash2, Upload, Users, X, Inbox, Package, Star, Flag } from "lucide-react";
 import { useAuth } from "./auth.jsx";
-import { createAdminInvite, getAdminBookings, getAdminInvites, getAdminMessages, getAdminServices, migrateLegacyCatalog, removeAdminInvite, removeService, saveService, updateBookingStatus, uploadServiceImage } from "./firestore.js";
+import { createAdminInvite, deleteReview, getAdminBookings, getAdminInvites, getAdminMessages, getAdminReviews, getAdminServices, migrateLegacyCatalog, removeAdminInvite, removeService, saveService, updateBookingStatus, updateReviewStatus, uploadServiceImage } from "./firestore.js";
 import { ErrorState, LoadingState } from "./components.jsx";
 
 const blank = { id: "", name: "", description: "", price_from: "", icon: "🔧", name_am: "", description_am: "", imageUrl: "" };
@@ -9,6 +9,7 @@ const navItems = [
   ["overview", LayoutDashboard, "Overview"],
   ["services", Package, "Services & prices"],
   ["bookings", CalendarDays, "Booking requests"],
+  ["reviews", Star, "Reviews"],
   ["messages", Inbox, "Messages"],
   ["access", Shield, "Admin access"],
 ];
@@ -19,6 +20,7 @@ export default function AdminDashboard() {
   const [services, setServices] = useState([]);
   const [messages, setMessages] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [reviews, setReviews] = useState([]);
   const [invites, setInvites] = useState([]);
   const [inviteEmail, setInviteEmail] = useState("");
   const [form, setForm] = useState(blank);
@@ -32,8 +34,8 @@ export default function AdminDashboard() {
   async function load() {
     setLoading(true); setError("");
     try {
-      const [catalog, inbox, pendingInvites, requests] = await Promise.all([getAdminServices(), getAdminMessages(), getAdminInvites(), getAdminBookings()]);
-      setServices(catalog); setMessages(inbox); setInvites(pendingInvites); setBookings(requests);
+      const [catalog, inbox, pendingInvites, requests, reviewItems] = await Promise.all([getAdminServices(), getAdminMessages(), getAdminInvites(), getAdminBookings(), getAdminReviews()]);
+      setServices(catalog); setMessages(inbox); setInvites(pendingInvites); setBookings(requests); setReviews(reviewItems);
     } catch (reason) { setError(reason.message || "Unable to load the admin data."); }
     finally { setLoading(false); }
   }
@@ -68,6 +70,15 @@ export default function AdminDashboard() {
     try { await updateBookingStatus(booking.id, status); setNotice(`Booking for ${booking.service} is now ${status.replaceAll("_", " ")}.`); await load(); }
     catch (reason) { setError(reason.message || "Unable to update the booking request."); }
   }
+  async function changeReviewStatus(review, status) {
+    try { await updateReviewStatus(review.id, status); setNotice(`Review marked ${status}.`); await load(); }
+    catch (reason) { setError(reason.message || "Unable to update the review."); }
+  }
+  async function removeReview(review) {
+    if (!window.confirm("Delete this review permanently?")) return;
+    try { await deleteReview(review.id); setNotice("Review deleted."); await load(); }
+    catch (reason) { setError(reason.message || "Unable to delete the review."); }
+  }
   async function migrateCatalog() {
     setMigrating(true); setError("");
     try {
@@ -98,6 +109,7 @@ export default function AdminDashboard() {
           {notice && <p className="notice notice-success" role="status">{notice}</p>}
           {activeSection === "overview" && <Overview services={services} bookings={bookings} messages={messages} invites={invites} totalPrice={totalPrice} onServices={() => setActiveSection("services")} onBookings={() => setActiveSection("bookings")} onMessages={() => setActiveSection("messages")} onAccess={() => setActiveSection("access")} onNew={startNew} />}
           {activeSection === "bookings" && <BookingsManager bookings={bookings} onStatus={changeBookingStatus} />}
+          {activeSection === "reviews" && <ReviewsManager reviews={reviews} onStatus={changeReviewStatus} onRemove={removeReview} />}
           {activeSection === "services" && <ServicesManager services={services} form={form} image={image} saving={saving} migrating={migrating} onMigrate={migrateCatalog} onChange={change} onImage={setImage} onSubmit={submit} onEdit={edit} onNew={startNew} onRemove={remove} onClear={() => { setForm(blank); setImage(null); }} />}
           {activeSection === "messages" && <MessagesManager messages={messages} />}
           {activeSection === "access" && <AccessManager invites={invites} inviteEmail={inviteEmail} setInviteEmail={setInviteEmail} onInvite={inviteAdmin} onRevoke={revokeInvite} />}
@@ -114,6 +126,11 @@ function Overview({ services, bookings, messages, invites, totalPrice, onService
 function BookingsManager({ bookings, onStatus }) {
   const statuses = ["pending", "confirmed", "in_progress", "completed", "cancelled"];
   return <div className="admin-section-content"><div className="admin-section-heading"><div><span className="eyebrow">Operations</span><h2>Booking requests</h2></div><span className="admin-count-pill">{bookings.length} total</span></div><section className="admin-panel admin-bookings-panel">{bookings.length === 0 ? <p className="empty-note">No customer booking requests yet.</p> : <div className="admin-booking-list">{bookings.map((booking) => <article className="admin-booking" key={booking.id}><div className="admin-booking-main"><div className="admin-booking-title"><CalendarDays size={18} /><div><strong>{booking.service}</strong><span>{booking.date} · {booking.userId}</span></div></div><p><b>Address:</b> {booking.address}</p>{booking.notes && <p><b>Notes:</b> {booking.notes}</p>}</div><div className="admin-booking-meta"><strong>ETB {booking.amount}</strong><span className={`status-pill ${booking.payment_status === "paid" ? "paid" : ""}`}>{booking.payment_status === "paid" ? "Paid" : "Pay on arrival"}</span><label className="field"><span className="field-label">Request status</span><select value={booking.status || "pending"} onChange={(event) => onStatus(booking, event.target.value)}>{statuses.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select></label></div></article>)}</div>}</section></div>;
+}
+
+function ReviewsManager({ reviews, onStatus, onRemove }) {
+  const statuses = ["pending", "approved", "rejected", "hidden"];
+  return <div className="admin-section-content"><div className="admin-section-heading"><div><span className="eyebrow">Trust & safety</span><h2>Review moderation</h2></div><span className="admin-count-pill">{reviews.length} total</span></div><section className="admin-panel admin-review-panel">{reviews.length === 0 ? <p className="empty-note">No reviews have been submitted yet.</p> : <div className="admin-review-list">{reviews.map((review) => <article className="admin-review" key={review.id}><div className="admin-review-copy"><div className="admin-review-top"><Star size={17} /><strong>{review.title || "Untitled review"}</strong><span className={`status-pill review-status-${review.status}`}>{review.status}</span></div><p>{review.comment}</p><span className="admin-review-meta">{review.reviewerName || "Customer"} · Service {review.serviceId} · {review.rating}/5</span></div><div className="admin-review-actions"><label className="field"><span className="field-label">Moderation status</span><select value={review.status || "pending"} onChange={(event) => onStatus(review, event.target.value)}>{statuses.map((status) => <option key={status} value={status}>{status}</option>)}</select></label><button className="text-button danger-text" type="button" onClick={() => onRemove(review)}><Trash2 size={14} /> Delete</button></div></article>)}</div>}</section></div>;
 }
 
 function ServicesManager({ services, form, image, saving, migrating, onMigrate, onChange, onImage, onSubmit, onEdit, onNew, onRemove, onClear }) {

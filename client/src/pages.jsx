@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, CalendarDays, Check, Clock3, ShieldCheck, Sparkles, Star } from "lucide-react";
 import { getServices, submitContact } from "./firestore.js";
 import { useLang } from "./i18n.jsx";
 import { ErrorState, LoadingState, PageHeading, ServiceCard, TrustNote } from "./components.jsx";
+import ReviewSection from "./ReviewSection.jsx";
 
 let cachedServices = null;
 let pendingServices = null;
@@ -137,10 +138,22 @@ export function Services() {
       {error && <ErrorState message={t("common.loadError")} onRetry={retry} />}
       {!loading && !error && services.length === 0 && <p className="empty-note">{t("services.empty")}</p>}
       {!loading && !error && <div className="service-grid">
-        {services.map((service) => <ServiceCard key={service.id} service={service} serviceName={pick(service, "name")} description={pick(service, "description")} priceLabel={t("common.from", { price: service.price_from })} bookLabel={t("services.book")} onBook={() => goToBooking(service)} />)}
+        {services.map((service) => <ServiceCard key={service.id} service={service} serviceName={pick(service, "name")} description={pick(service, "description")} priceLabel={t("common.from", { price: service.price_from })} bookLabel={t("services.book")} detailsLabel="Reviews" onBook={() => goToBooking(service)} />)}
       </div>}
     </main>
   );
+}
+
+export function ServiceDetail() {
+  const { id } = useParams();
+  const { services, loading, error, retry } = useServices();
+  const { t, pick } = useLang();
+  const navigate = useNavigate();
+  const service = services.find((item) => String(item.id) === String(id));
+  if (loading) return <main className="content-wrap page-wrap"><LoadingState /></main>;
+  if (error) return <main className="content-wrap page-wrap"><ErrorState message={t("common.loadError")} onRetry={retry} /></main>;
+  if (!service) return <main className="content-wrap page-wrap not-found"><h1>Service not found</h1><Link className="button button-primary" to="/services">Back to services</Link></main>;
+  return <main className="content-wrap page-wrap service-detail-page"><div className="service-detail-hero"><div><p className="eyebrow">HomeServe service</p><h1>{pick(service, "name")}</h1><p className="page-description">{pick(service, "description")}</p><div className="service-detail-actions"><strong>ETB {service.price_from}</strong><button className="button button-primary" type="button" onClick={() => navigate(`/book/${service.id}`)}>{t("services.book")}</button></div></div><span className="service-detail-icon"><span>{service.icon || "🔧"}</span></span></div><ReviewSection service={service} /></main>;
 }
 
 export function About() {

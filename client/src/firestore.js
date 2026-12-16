@@ -172,6 +172,98 @@ export async function getAdminMessages() {
   return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
 }
 
+function cleanReviewText(value, maxLength) {
+  return String(value || "").replace(/<[^>]*>/g, "").trim().slice(0, maxLength);
+}
+
+export const REVIEW_STATUSES = ["pending", "approved", "rejected", "hidden"];
+
+function reviewId(userId, serviceId) {
+  return `${userId}_${serviceId}`.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+export async function getServiceReviews(serviceId) {
+  const snapshot = await getDocs(query(collection(db, "reviews"), where("serviceId", "==", String(serviceId)), where("status", "==", "approved"), limit(200)));
+  return snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).filter((review) => review.status === "approved").sort((a, b) => reviewMillis(b.createdAt) - reviewMillis(a.createdAt));
+}
+
+export async function getMyServiceReview(userId, serviceId) {
+  const snapshot = await getDoc(doc(db, "reviews", reviewId(userId, serviceId)));
+  return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
+}
+
+export async function getAdminReviews() {
+  const snapshot = await getDocs(query(collection(db, "reviews"), limit(500)));
+  return snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a, b) => reviewMillis(b.createdAt) - reviewMillis(a.createdAt));
+}
+
+export async function saveReview(user, serviceId, form, existingId = "") {
+  const rating = Number(form.rating);
+  const title = cleanReviewText(form.title, 120);
+  const comment = cleanReviewText(form.comment, 2000);
+  if (!user?.uid) throw new Error("Please sign in before submitting a review.");
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new Error("Choose a rating from 1 to 5 stars.");
+  if (comment.length < 20) throw new Error("Your review must be at least 20 characters.");
+  const id = existingId || reviewId(user.uid, serviceId);
+  await setDoc(doc(db, "reviews", id), {
+    userId: user.uid,
+    reviewerName: cleanReviewText(user.name || user.email?.split("@")[0], 100),
+    reviewerPhoto: user.photoURL || "",
+    serviceId: String(serviceId),
+    rating,
+    title,
+    comment,
+    imageUrls: Array.isArray(form.imageUrls) ? form.imageUrls.slice(0, 3) : [],
+    status: form.status === "approved" && existingId ? "approved" : (form.status || "pending"),
+    helpfulCount: Number(form.helpfulCount || 0),
+    createdAt: form.createdAt || serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }, { merge: Boolean(existingId) });
+  return id;
+}
+
+export async function deleteReview(reviewIdValue) {
+  await deleteDoc(doc(db, "reviews", reviewIdValue));
+}
+
+export async function updateReviewStatus(reviewIdValue, status) {
+  if (!REVIEW_STATUSES.includes(status)) throw new Error("Invalid review status.");
+  await updateDoc(doc(db, "reviews", reviewIdValue), { status, updatedAt: serverTimestamp() });
+}
+
+export async function uploadReviewImage(file, reviewIdValue, userId) {
+  if (!file?.type.startsWith("image/") || file.size > 5 * 1024 * 1024) throw new Error("Choose an image smaller than 5 MB.");
+  const imageRef = ref(storage, `review-images/${userId}/${reviewIdValue}/${Date.now()}-${file.name.replace(/[^a-z0-9._-]/gi, "-")}`);
+  const result = await uploadBytes(imageRef, file, { contentType: file.type });
+  return getDownloadURL(result.ref);
+}
+
+export async function getHelpfulVote(reviewIdValue, userId) {
+  const snapshot = await getDoc(doc(db, "reviews", reviewIdValue, "helpfulVotes", userId));
+  return snapshot.exists();
+}
+
+export async function setHelpfulVote(reviewIdValue, userId, helpful) {
+  const voteRef = doc(db, "reviews", reviewIdValue, "helpfulVotes", userId);
+  if (helpful) await setDoc(voteRef, { userId, createdAt: serverTimestamp() });
+  else await deleteDoc(voteRef);
+}
+
+export async function getHelpfulCount(reviewIdValue) {
+  const snapshot = await getDocs(query(collection(db, "reviews", reviewIdValue, "helpfulVotes"), limit(500)));
+  return snapshot.size;
+}
+
+export async function reportReview(reviewIdValue, userId, reason) {
+  const cleaned = cleanReviewText(reason, 500);
+  if (!cleaned) throw new Error("Please add a short reason for the report.");
+  await setDoc(doc(db, "reviews", reviewIdValue, "reports", userId), { userId, reason: cleaned, createdAt: serverTimestamp() });
+}
+
+function reviewMillis(value) {
+  return typeof value?.toMillis === "function" ? value.toMillis() : value?.seconds ? value.seconds * 1000 : 0;
+}
+
 export function firebaseError(error) {
   const messages = {
     "auth/email-already-in-use": "This email is already registered. Log in instead.",

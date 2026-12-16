@@ -3,7 +3,7 @@ import { Routes, Route, NavLink, Link, Navigate, useLocation } from "react-route
 import { ArrowUpRight, House, Menu, X } from "lucide-react";
 import { useAuth } from "./auth.jsx";
 import { useLang } from "./i18n.jsx";
-import { Home, Services, About, Contact } from "./pages.jsx";
+import { Home, Services, ServiceDetail, About, Contact } from "./pages.jsx";
 import { Login, Signup } from "./AuthPages.jsx";
 import Book from "./Book.jsx";
 import MyBookings from "./MyBookings.jsx";
@@ -99,6 +99,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/services" element={<Services />} />
+        <Route path="/service/:id" element={<ServiceDetail />} />
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/login" element={<Login />} />
