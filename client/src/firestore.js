@@ -97,8 +97,10 @@ function luhn(number) {
 
 export async function createBooking(user, service, form, payment) {
   if (!form.address?.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(form.date) || !payment.method) throw new Error("Please complete the address, date and payment method.");
-  const paymentStatus = payment.method === "card" ? "paid" : "pay_on_arrival";
-  const paymentMethod = payment.method === "card" ? "card" : "cash";
+  const manualPayment = ["cbe", "telebirr"].includes(payment.method);
+  if (manualPayment && (!payment.account_name?.trim() || !/^\+?[0-9\s-]{7,20}$/.test(payment.phone || "") || !/^[a-zA-Z0-9-]{4,80}$/.test(payment.transaction_number?.trim() || ""))) throw new Error("Enter the payer name, a valid phone number, and the transaction number.");
+  const paymentStatus = payment.method === "card" ? "paid" : manualPayment ? "pending_verification" : "pay_on_arrival";
+  const paymentMethod = payment.method === "card" ? "card" : payment.method === "cash" ? "cash" : payment.method;
   const cardNumber = String(payment.card_number || "").replace(/\s/g, "");
   if (paymentMethod === "card" && (!/^\d{13,19}$/.test(cardNumber) || !luhn(cardNumber) || !/^\d{2}\/\d{2}$/.test(payment.expiry || "") || !/^\d{3,4}$/.test(payment.cvc || ""))) throw new Error("Please enter valid test card details.");
   const result = await addDoc(collection(db, "bookings"), {
@@ -112,11 +114,12 @@ export async function createBooking(user, service, form, payment) {
     amount: service.price_from,
     payment_method: paymentMethod,
     payment_status: paymentStatus,
+    ...(manualPayment ? { payer_name: payment.account_name.trim(), payer_phone: payment.phone.trim(), transaction_number: payment.transaction_number.trim() } : {}),
     status: "pending",
     card_last4: paymentMethod === "card" ? cardNumber.slice(-4) : null,
     createdAt: serverTimestamp(),
   });
-  return { id: result.id, amount: service.price_from, payment_status: paymentStatus };
+  return { id: result.id, amount: service.price_from, payment_status: paymentStatus, payment_method: paymentMethod };
 }
 
 export async function getMyBookings(user) {
@@ -133,6 +136,22 @@ export async function updateBookingStatus(bookingId, status) {
   const allowed = ["pending", "confirmed", "in_progress", "completed", "cancelled"];
   if (!allowed.includes(status)) throw new Error("Invalid booking status.");
   await updateDoc(doc(db, "bookings", bookingId), { status, updatedAt: serverTimestamp() });
+}
+
+export async function updatePaymentVerification(bookingId, paymentStatus, message, adminUser) {
+  if (!["paid", "rejected"].includes(paymentStatus)) throw new Error("Invalid payment verification status.");
+  await updateDoc(doc(db, "bookings", bookingId), { payment_status: paymentStatus, payment_verification_message: String(message || "").trim().slice(0, 500), payment_verified_at: serverTimestamp(), payment_verified_by: adminUser?.uid || "", updatedAt: serverTimestamp() });
+}
+
+export async function getPaymentAccounts() {
+  const snapshot = await getDocs(query(collection(db, "paymentAccounts"), limit(10)));
+  return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+}
+
+export async function savePaymentAccount(account) {
+  const id = account.id === "telebirr" ? "telebirr" : "cbe";
+  if (!account.account_name?.trim() || !account.account_number?.trim()) throw new Error("Add the account name and account number.");
+  await setDoc(doc(db, "paymentAccounts", id), { id, provider: id, account_name: account.account_name.trim().slice(0, 100), account_number: account.account_number.trim().slice(0, 80), instructions: String(account.instructions || "").trim().slice(0, 300), enabled: account.enabled !== false, updatedAt: serverTimestamp() }, { merge: true });
 }
 
 export async function submitContact(form) {

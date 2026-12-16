@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, ImagePlus, LayoutDashboard, Pencil, Plus, RefreshCw, Save, Shield, Trash2, Upload, Users, X, Inbox, Package, Star, Flag } from "lucide-react";
+import { CalendarDays, ImagePlus, LayoutDashboard, Pencil, Plus, RefreshCw, Save, Shield, Trash2, Upload, Users, X, Inbox, Package, Star } from "lucide-react";
 import { useAuth } from "./auth.jsx";
-import { createAdminInvite, deleteReview, getAdminBookings, getAdminInvites, getAdminMessages, getAdminReviews, getAdminServices, migrateLegacyCatalog, removeAdminInvite, removeService, saveService, updateBookingStatus, updateReviewStatus, uploadServiceImage } from "./firestore.js";
+import { createAdminInvite, deleteReview, getAdminBookings, getAdminInvites, getAdminMessages, getAdminReviews, getAdminServices, getPaymentAccounts, migrateLegacyCatalog, removeAdminInvite, removeService, savePaymentAccount, saveService, updateBookingStatus, updatePaymentVerification, updateReviewStatus, uploadServiceImage } from "./firestore.js";
 import { ErrorState, LoadingState } from "./components.jsx";
 
 const blank = { id: "", name: "", description: "", price_from: "", icon: "🔧", name_am: "", description_am: "", imageUrl: "" };
@@ -9,6 +9,7 @@ const navItems = [
   ["overview", LayoutDashboard, "Overview"],
   ["services", Package, "Services & prices"],
   ["bookings", CalendarDays, "Booking requests"],
+  ["payments", Shield, "Payments"],
   ["reviews", Star, "Reviews"],
   ["messages", Inbox, "Messages"],
   ["access", Shield, "Admin access"],
@@ -21,6 +22,7 @@ export default function AdminDashboard() {
   const [messages, setMessages] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [paymentAccounts, setPaymentAccounts] = useState([]);
   const [invites, setInvites] = useState([]);
   const [inviteEmail, setInviteEmail] = useState("");
   const [form, setForm] = useState(blank);
@@ -34,8 +36,8 @@ export default function AdminDashboard() {
   async function load() {
     setLoading(true); setError("");
     try {
-      const [catalog, inbox, pendingInvites, requests, reviewItems] = await Promise.all([getAdminServices(), getAdminMessages(), getAdminInvites(), getAdminBookings(), getAdminReviews()]);
-      setServices(catalog); setMessages(inbox); setInvites(pendingInvites); setBookings(requests); setReviews(reviewItems);
+      const [catalog, inbox, pendingInvites, requests, reviewItems, accounts] = await Promise.all([getAdminServices(), getAdminMessages(), getAdminInvites(), getAdminBookings(), getAdminReviews(), getPaymentAccounts()]);
+      setServices(catalog); setMessages(inbox); setInvites(pendingInvites); setBookings(requests); setReviews(reviewItems); setPaymentAccounts(accounts);
     } catch (reason) { setError(reason.message || "Unable to load the admin data."); }
     finally { setLoading(false); }
   }
@@ -74,6 +76,14 @@ export default function AdminDashboard() {
     try { await updateReviewStatus(review.id, status); setNotice(`Review marked ${status}.`); await load(); }
     catch (reason) { setError(reason.message || "Unable to update the review."); }
   }
+  async function verifyPayment(booking, paymentStatus, message) {
+    try { await updatePaymentVerification(booking.id, paymentStatus, message, user); setNotice(`Payment marked ${paymentStatus}.`); await load(); }
+    catch (reason) { setError(reason.message || "Unable to verify the payment."); }
+  }
+  async function saveAccount(account) {
+    try { await savePaymentAccount(account); setNotice(`${account.id === "cbe" ? "CBE" : "telebirr"} account saved.`); await load(); }
+    catch (reason) { setError(reason.message || "Unable to save the payment account."); }
+  }
   async function removeReview(review) {
     if (!window.confirm("Delete this review permanently?")) return;
     try { await deleteReview(review.id); setNotice("Review deleted."); await load(); }
@@ -109,6 +119,7 @@ export default function AdminDashboard() {
           {notice && <p className="notice notice-success" role="status">{notice}</p>}
           {activeSection === "overview" && <Overview services={services} bookings={bookings} messages={messages} invites={invites} totalPrice={totalPrice} onServices={() => setActiveSection("services")} onBookings={() => setActiveSection("bookings")} onMessages={() => setActiveSection("messages")} onAccess={() => setActiveSection("access")} onNew={startNew} />}
           {activeSection === "bookings" && <BookingsManager bookings={bookings} onStatus={changeBookingStatus} />}
+          {activeSection === "payments" && <PaymentsManager bookings={bookings} accounts={paymentAccounts} onVerify={verifyPayment} onSaveAccount={saveAccount} />}
           {activeSection === "reviews" && <ReviewsManager reviews={reviews} onStatus={changeReviewStatus} onRemove={removeReview} />}
           {activeSection === "services" && <ServicesManager services={services} form={form} image={image} saving={saving} migrating={migrating} onMigrate={migrateCatalog} onChange={change} onImage={setImage} onSubmit={submit} onEdit={edit} onNew={startNew} onRemove={remove} onClear={() => { setForm(blank); setImage(null); }} />}
           {activeSection === "messages" && <MessagesManager messages={messages} />}
@@ -126,6 +137,16 @@ function Overview({ services, bookings, messages, invites, totalPrice, onService
 function BookingsManager({ bookings, onStatus }) {
   const statuses = ["pending", "confirmed", "in_progress", "completed", "cancelled"];
   return <div className="admin-section-content"><div className="admin-section-heading"><div><span className="eyebrow">Operations</span><h2>Booking requests</h2></div><span className="admin-count-pill">{bookings.length} total</span></div><section className="admin-panel admin-bookings-panel">{bookings.length === 0 ? <p className="empty-note">No customer booking requests yet.</p> : <div className="admin-booking-list">{bookings.map((booking) => <article className="admin-booking" key={booking.id}><div className="admin-booking-main"><div className="admin-booking-title"><CalendarDays size={18} /><div><strong>{booking.service}</strong><span>{booking.date} · {booking.userId}</span></div></div><p><b>Address:</b> {booking.address}</p>{booking.notes && <p><b>Notes:</b> {booking.notes}</p>}</div><div className="admin-booking-meta"><strong>ETB {booking.amount}</strong><span className={`status-pill ${booking.payment_status === "paid" ? "paid" : ""}`}>{booking.payment_status === "paid" ? "Paid" : "Pay on arrival"}</span><label className="field"><span className="field-label">Request status</span><select value={booking.status || "pending"} onChange={(event) => onStatus(booking, event.target.value)}>{statuses.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select></label></div></article>)}</div>}</section></div>;
+}
+
+function PaymentsManager({ bookings, accounts, onVerify, onSaveAccount }) {
+  const manualBookings = bookings.filter((booking) => ["cbe", "telebirr"].includes(booking.payment_method));
+  const accountFor = (id) => accounts.find((account) => account.id === id) || { id, account_name: "", account_number: "", instructions: "", enabled: true };
+  const [drafts, setDrafts] = useState({ cbe: accountFor("cbe"), telebirr: accountFor("telebirr") });
+  const [messages, setMessages] = useState({});
+  useEffect(() => setDrafts({ cbe: accountFor("cbe"), telebirr: accountFor("telebirr") }), [accounts]);
+  function changeAccount(id, event) { setDrafts((current) => ({ ...current, [id]: { ...current[id], [event.target.name]: event.target.value } })); }
+  return <div className="admin-section-content"><div className="admin-section-heading"><div><span className="eyebrow">Manual payment verification</span><h2>Payments</h2></div><span className="admin-count-pill">{manualBookings.filter((booking) => booking.payment_status === "pending_verification").length} awaiting review</span></div><div className="admin-payment-grid">{["cbe", "telebirr"].map((id) => <section className="admin-panel" key={id}><div className="admin-panel-heading"><div><p className="eyebrow">Receiving account</p><h2>{id === "cbe" ? "CBE" : "telebirr"}</h2></div></div><div className="form-stack"><label className="field"><span className="field-label">Account name</span><input name="account_name" value={drafts[id].account_name} onChange={(event) => changeAccount(id, event)} placeholder="Business or account holder name" /></label><label className="field"><span className="field-label">Account number / phone</span><input name="account_number" value={drafts[id].account_number} onChange={(event) => changeAccount(id, event)} placeholder="Account number or phone" /></label><label className="field"><span className="field-label">Customer instructions</span><textarea name="instructions" rows="2" value={drafts[id].instructions} onChange={(event) => changeAccount(id, event)} placeholder="Send the exact amount, then enter the transaction number." /></label><button className="button button-primary" type="button" onClick={() => onSaveAccount(drafts[id])}>Save {id === "cbe" ? "CBE" : "telebirr"} account</button></div></section>)}</div><section className="admin-panel admin-payment-list"><div className="admin-panel-heading"><div><p className="eyebrow">Transaction inbox</p><h2>{manualBookings.length} submitted transactions</h2></div></div>{manualBookings.length === 0 ? <p className="empty-note">No CBE or telebirr transactions have been submitted.</p> : <div className="admin-booking-list">{manualBookings.map((booking) => <article className="admin-payment-item" key={booking.id}><div><div className="admin-booking-title"><strong>{booking.service}</strong><span>{booking.payment_method === "cbe" ? "CBE" : "telebirr"} · {booking.transaction_number}</span></div><p><b>Payer:</b> {booking.payer_name} · {booking.payer_phone}</p><p><b>Amount:</b> ETB {booking.amount} · <b>Status:</b> {booking.payment_status}</p>{booking.payment_verification_message && <p><b>Previous message:</b> {booking.payment_verification_message}</p>}</div><div className="admin-payment-actions"><textarea rows="2" value={messages[booking.id] || ""} onChange={(event) => setMessages((current) => ({ ...current, [booking.id]: event.target.value }))} placeholder="Message to customer (optional)" /><div><button className="button button-primary button-small" type="button" onClick={() => onVerify(booking, "paid", messages[booking.id])}>Approve</button><button className="button button-outline button-small payment-reject" type="button" onClick={() => onVerify(booking, "rejected", messages[booking.id])}>Reject</button></div></div></article>)}</div>}</section></div>;
 }
 
 function ReviewsManager({ reviews, onStatus, onRemove }) {

@@ -39,9 +39,10 @@ export default function MyBookings() {
           <article key={booking.id} className="booking-card">
             <div className="booking-card-head"><ServiceIcon name={booking.service} /><div><h3>{pick({ name: booking.service, name_am: booking.service_am }, "name")}</h3><span className="booking-card-date">{t("my.dateLabel")}: {booking.date}</span></div></div>
             <p className="booking-address"><MapPin size={15} /> {booking.address}</p>
+            {booking.payment_method === "cbe" || booking.payment_method === "telebirr" ? <div className="payment-verification-note"><strong>{booking.payment_method === "cbe" ? "CBE" : "telebirr"} transaction: {booking.transaction_number}</strong><span>Payer: {booking.payer_name} · {booking.payer_phone}</span>{booking.payment_verification_message && <span>{booking.payment_verification_message}</span>}</div> : null}
             <div className="booking-card-bottom">
               <span className="booking-amount">ETB {booking.amount}</span>
-              <div className="booking-statuses"><span className={`status-pill request-${booking.status || "pending"}`}>{(booking.status || "pending").replaceAll("_", " ")}</span><span className={`status-pill ${booking.payment_status === "paid" ? "paid" : ""}`}>{booking.payment_status === "paid" ? t("my.paid") : t("my.cash")}{booking.card_last4 ? ` ····${booking.card_last4}` : ""}</span></div>
+              <div className="booking-statuses"><span className={`status-pill request-${booking.status || "pending"}`}>{(booking.status || "pending").replaceAll("_", " ")}</span><span className={`status-pill ${booking.payment_status === "paid" ? "paid" : ""}`}>{booking.payment_status === "paid" ? t("my.paid") : booking.payment_status === "pending_verification" ? "Payment pending verification" : booking.payment_status === "rejected" ? "Payment rejected" : t("my.cash")}{booking.card_last4 ? ` ····${booking.card_last4}` : ""}</span></div>
             </div>
           </article>
         ))}
